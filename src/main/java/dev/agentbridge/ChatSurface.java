@@ -26,6 +26,17 @@ final class ChatSurface extends JPanel {
     final JLabel status = new JLabel("Ready");
     final Transcript transcript = new Transcript();
     final JScrollPane scroll = new JScrollPane(transcript);
+    static final int PAGE_SIZE = 15;
+    final JButton older = quiet("← Older"), newer = quiet("Newer →"), latest = quiet("Latest");
+    final JLabel page = new JLabel();
+    final JPanel paging = new JPanel(new BorderLayout(4, 0));
+    final JButton retry = quiet("Retry latest"), edit = quiet("Edit latest"), cancelEdit = quiet("Cancel edit");
+    private final JPanel turnActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+    private final JPanel editing = new JPanel(new BorderLayout(4, 0));
+    private ConversationStore.Chat conversation;
+    private int pageStart;
+    private boolean navigationEnabled = true, actionsEnabled = true;
+    private java.util.List<Component> latestCards = java.util.List.of();
     final JButton selector = quiet("Claude · Default ▾"), gear = quiet("");
     final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
     private final JPanel header = new JPanel();
@@ -59,9 +70,22 @@ final class ChatSurface extends JPanel {
         provider.addActionListener(e -> refreshSelector()); model.addActionListener(e -> refreshSelector());
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getViewport().setBackground(getBackground()); scroll.setMinimumSize(new Dimension(0, 100));
-        scroll.setBorder(BorderFactory.createEmptyBorder()); add(scroll, BorderLayout.CENTER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        JPanel messages = new JPanel(new BorderLayout(0, 4)); messages.add(scroll, BorderLayout.CENTER);
+        JPanel navigation = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0)); navigation.add(older); navigation.add(newer); navigation.add(latest);
+        paging.add(navigation, BorderLayout.WEST); paging.add(page, BorderLayout.CENTER);
+        page.setFont(page.getFont().deriveFont(Font.PLAIN, 11f));
+        messages.add(paging, BorderLayout.NORTH); add(messages, BorderLayout.CENTER);
+        older.addActionListener(e -> showPage(Math.max(0, pageStart - PAGE_SIZE)));
+        newer.addActionListener(e -> showPage(Math.min(lastPage(), pageEnd())));
+        latest.addActionListener(e -> showLatest());
+        older.setToolTipText("Show up to 15 earlier exchanges"); newer.setToolTipText("Show up to 15 newer exchanges");
+        latest.setToolTipText("Return to the latest exchange");
 
         JPanel bottom = new JPanel(); bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
+        turnActions.setAlignmentX(LEFT_ALIGNMENT); turnActions.add(retry); turnActions.add(edit); bottom.add(turnActions);
+        retry.setToolTipText("Replace the latest answer using fresh files and the selected provider/model");
+        edit.setToolTipText("Edit the latest question; sending replaces that exchange");
         JPanel prompt = new RoundedPanel(); prompt.setLayout(new BoxLayout(prompt, BoxLayout.Y_AXIS));
         prompt.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6)); prompt.setAlignmentX(LEFT_ALIGNMENT);
         JPanel active = new JPanel(new BorderLayout(4, 0)); active.setOpaque(false);
@@ -86,6 +110,10 @@ final class ChatSurface extends JPanel {
         composer.setLineWrap(true); composer.setWrapStyleWord(true); composer.setMargin(new Insets(8, 2, 6, 2));
         composer.setFont(UIManager.getFont("Label.font").deriveFont(Font.PLAIN, 14f)); composer.setForeground(foreground());
         composer.setOpaque(false); composer.getAccessibleContext().setAccessibleName("Ask about your project or describe a change");
+        JLabel editingLabel = new JLabel("Editing latest question");
+        editingLabel.setToolTipText("Resend replaces the latest question and answer; earlier exchanges stay unchanged");
+        editing.add(editingLabel, BorderLayout.CENTER); editing.add(cancelEdit, BorderLayout.EAST);
+        editing.setAlignmentX(LEFT_ALIGNMENT); editing.setOpaque(false); editing.setVisible(false); prompt.add(editing);
         composer.addFocusListener(new java.awt.event.FocusAdapter() {
             public void focusGained(java.awt.event.FocusEvent e) { prompt.repaint(); }
             public void focusLost(java.awt.event.FocusEvent e) { prompt.repaint(); }
@@ -294,19 +322,63 @@ final class ChatSurface extends JPanel {
         }
     }
     void welcome() {
+        conversation = null; latestCards = java.util.List.of(); pageStart = 0;
         transcript.removeAll();
-        scroll.setVisible(false); transcript.revalidate(); transcript.repaint();
+        scroll.setVisible(false); refreshPaging(); transcript.revalidate(); transcript.repaint();
     }
     void restore(ConversationStore.Chat chat) {
-        welcome();
-        int start = Math.max(0, chat.turns().size() - 15);
-        for (var turn : chat.turns().subList(start, chat.turns().size())) {
-            message("You", turn.user()).render();
-            Card answer = message(turn.provider(), turn.assistant()); answer.render();
+        welcome(); conversation = chat; showPage(lastPage());
+        if (!chat.turns().isEmpty() && getClientProperty("agentBridge.conversation") instanceof Runnable grow) grow.run();
+    }
+    /** Keep the transcript model current without recreating live response/diff controls. */
+    void track(ConversationStore.Chat chat) {
+        conversation = chat; pageStart = lastPage(); latestCards = java.util.List.of();
+        // Storage's text cap can evict several exchanges at once.
+        while (transcript.getComponentCount() > Math.min(PAGE_SIZE, chat.turns().size()) * 2) transcript.remove(0);
+        refreshPaging(); transcript.revalidate(); transcript.repaint();
+    }
+    private int lastPage() { return conversation == null ? 0 : Math.max(0, conversation.turns().size() - PAGE_SIZE); }
+    private int pageEnd() {
+        int count = conversation == null ? 0 : conversation.turns().size();
+        // Anchor pages at the newest exchange; only the oldest page can be shorter.
+        if (pageStart == 0 && count > PAGE_SIZE && count % PAGE_SIZE != 0) return count % PAGE_SIZE;
+        return Math.min(pageStart + PAGE_SIZE, count);
+    }
+    boolean atLatest() { return pageStart == lastPage(); }
+    void showLatest() { if (!atLatest()) showPage(lastPage()); }
+    private void showPage(int start) {
+        if (conversation == null) return;
+        if (atLatest() && start != lastPage()) latestCards = java.util.List.of(transcript.getComponents());
+        pageStart = start; transcript.removeAll(); scroll.setVisible(!conversation.turns().isEmpty());
+        if (atLatest() && !latestCards.isEmpty()) latestCards.forEach(transcript::add);
+        else for (var turn : conversation.turns().subList(start, pageEnd())) {
+            transcript.addCard("You", turn.user()).render();
+            Card answer = transcript.addCard(turn.provider(), turn.assistant()); answer.render();
             if (turn.status() != ConversationStore.Status.COMPLETED)
                 answer.notice((turn.status() == ConversationStore.Status.FAILED ? "Request failed" : "Response interrupted")
                     + ". This exchange is excluded from resumed context.");
         }
+        refreshPaging(); transcript.revalidate(); transcript.repaint(); revalidate();
+        boolean follow = atLatest();
+        SwingUtilities.invokeLater(() -> scroll.getVerticalScrollBar().setValue(follow ? scroll.getVerticalScrollBar().getMaximum() : 0));
+    }
+    void chatControls(boolean navigation, boolean actions) {
+        navigationEnabled = navigation; actionsEnabled = actions; refreshPaging();
+    }
+    void editing(boolean active) {
+        editing.setVisible(active); send.setText(active ? "Resend" : "Send");
+        send.setToolTipText(active ? "Replace the latest exchange · Enter to resend" : "Send · Enter (Shift+Enter for a new line)");
+        refreshPaging(); revalidate(); repaint();
+    }
+    private void refreshPaging() {
+        int count = conversation == null ? 0 : conversation.turns().size();
+        paging.setVisible(count > PAGE_SIZE);
+        page.setText((pageStart + 1) + "–" + pageEnd() + " of " + count);
+        page.setToolTipText("Showing retained exchanges. Browsing does not change the provider's context limit.");
+        older.setEnabled(navigationEnabled && pageStart > 0);
+        newer.setEnabled(navigationEnabled && !atLatest()); latest.setEnabled(navigationEnabled && !atLatest());
+        turnActions.setVisible(count > 0 && atLatest() && !editing.isVisible());
+        retry.setEnabled(actionsEnabled && count > 0 && atLatest()); edit.setEnabled(retry.isEnabled());
     }
     void inlineMode() {
         projectContext.setSelected(false);

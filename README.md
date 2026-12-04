@@ -16,7 +16,8 @@ Agent Bridge is a free, MIT-licensed plugin. It requires no JetBrains AI subscri
 - Discover related project files with bounded text-based retrieval.
 - Choose a provider and model from one compact menu; manage accounts through the gear.
 - Keep the conversation when switching providers/models, or choose **Start fresh**.
-- Save chats per project and resume, rename or delete them from **Saved chats**, even after restarting the IDE.
+- Save chats per project; search their names and messages, resume, rename or delete them from **Saved chats**.
+- Browse every retained exchange and retry or edit-and-resend the latest question, even after restarting the IDE.
 - Review supported changes in IntelliJ’s diff viewer, apply them to editor buffers, and Undo.
 - Press **Enter** to send and **Shift+Enter** for a new line. Cmd/Ctrl+Enter also sends.
 
@@ -25,7 +26,7 @@ Agent Bridge is a free, MIT-licensed plugin. It requires no JetBrains AI subscri
 Requires **IntelliJ IDEA 2024.3.2.2 through 2026.3.x** (builds `243.23654.189` through `263.*`) and at least one installed provider CLI. No Ultimate-only dependency is declared.
 
 1. Install [Agent Bridge from JetBrains Marketplace](https://plugins.jetbrains.com/plugin/34567-agent-bridge) in the IDE, or use the installable ZIP from a successful [compatibility workflow](https://github.com/shbhmrzd/agent-bridge-intellij/actions/workflows/compatibility.yml) to test 0.10.0 before Marketplace approval. Extract the Actions artifact wrapper to find the plugin ZIP; do not install GitHub’s source-code archive.
-2. If using a ZIP, open **Settings → Plugins → gear → Install Plugin from Disk**, select `agent-bridge-0.10.0.zip`, and restart if prompted.
+2. If using a ZIP, open **Settings → Plugins → gear → Install Plugin from Disk**, select `agent-bridge-0.11.0.zip`, and restart if prompted.
 3. Open **View → Tool Windows → Agent Bridge**, select your provider, and use **gear → Sign in** if needed.
 4. Open a source file and ask: “Explain this file and identify one edge case.”
 
@@ -68,13 +69,19 @@ Automatic context is bounded retrieval, not a complete repository upload or sema
 
 ### Saved conversations
 
-Messages save automatically on this device. Open **Saved chats** in the sidebar, or **gear → Saved chats** in a selection popup, then select a conversation and choose **Resume**, **Rename…**, or **Delete…**. **New chat** and **Start fresh** preserve the previous saved conversation. Delete asks for confirmation and removes the local copy; CLI/provider history is separate.
+Messages save automatically on this device. Open **Saved chats** in the sidebar, or **gear → Saved chats** in a selection popup, then select a conversation and choose **Resume**, **Rename…**, or **Delete…**. **New chat** and **Start fresh** preserve the previous saved conversation. Delete asks for confirmation and removes the local copy; CLI/provider history is separate. Search matches names, questions and answers, including messages on older pages. Searches are case-insensitive, local to this project, and run in the background.
 
 Resume restores the last provider/model and recent messages into a fresh CLI session. Reattach any files you need; the next request captures current editor buffers (or the current popup’s selection). Drafts, attachments, old editor snapshots, authentication details and CLI session IDs are not restored. Completed exchanges provide context; failed/interrupted exchanges remain visible but are excluded from that context. Old edit payloads are omitted; request a fresh suggestion before applying changes.
 
 Storage is unencrypted JSON under the IDE configuration directory, in `agent-bridge/conversations/<project-path-hash>/`, outside the repository. It can contain code or sensitive text included in your messages. It is scoped to the IDE profile and project folder path; moving a project does not migrate its history. The plugin provides no cloud sync.
 
-Each project holds up to 100 saved chats. Each chat retains its latest 100 exchanges within 2,000,000 text characters; older exchanges are dropped with an explicit notice. The chat view displays the latest 15 exchanges, and resumed provider context uses the smaller handoff limits above. A full archive asks you to delete a chat rather than silently removing one. Questions are saved when sent; answers save on completion, Stop or normal chat closure. A process crash can lose the in-progress answer. Storage errors appear below the composer.
+Each project holds up to 100 saved chats. Each chat retains its latest 100 exchanges within 2,000,000 text characters; older exchanges are dropped with an explicit notice. The chat view initially displays the latest 15 exchanges. Use **Older**, **Newer**, and **Latest** to browse all retained exchanges in pages of up to 15. Browsing does not send a provider request or expand the smaller resumed-context limits above. A full archive asks you to delete a chat rather than silently removing one. Questions are saved when sent; answers save on completion, Stop or normal chat closure. A process crash can lose the in-progress answer. Storage errors appear below the composer.
+
+### Retry or edit the latest question
+
+At the latest page, choose **Retry latest** to replace the latest question/answer exchange, or **Edit latest** to load its question into the composer. **Resend** replaces that exchange with the revised question; **Cancel edit** leaves it unchanged. Earlier exchanges and the chat name stay intact. A replacement discards the previous answer; branching and editing older exchanges are not supported. Clear or send an unrelated draft before using these actions.
+
+Each retry captures current files using the current attachment choices and selected provider/model. It starts a fresh CLI session and carries only earlier completed exchanges within the usual handoff limits; the replaced answer is excluded. Stop or a context error before dispatch preserves the original exchange. Once dispatched, an interrupted or failed replacement is saved with that status and can be retried again. Retrying does not undo any edits you previously applied.
 
 ## Review changes
 
@@ -115,7 +122,7 @@ python3 scripts/build.py --ide "$IDEA_HOME" --test
 python3 -m unittest discover -s scripts/tests -v
 ```
 
-Expected results: **347 Java checks**, **5 Python checks**, and `build/agent-bridge-0.10.0.zip`. Checks print their results to the terminal and return a nonzero exit status on failure. The suite uses fake provider processes and performs no paid model requests. Some tests exercise real platform documents/background reads and headless Swing layouts; they do not launch an IDE window. Layout previews are written under `build/`.
+Expected results: **454 Java checks**, **5 Python checks**, and `build/agent-bridge-0.11.0.zip`. Checks print their results to the terminal and return a nonzero exit status on failure. The suite uses fake provider processes and performs no paid model requests. Some tests exercise real platform documents/background reads and headless Swing layouts; they do not launch an IDE window. Layout previews are written under `build/`.
 
 For packaging alone, omit `--test`. To keep a build separate, add `--output build/local`. No Gradle/Maven setup or Python package installation is required. SDK libraries are used for compilation and are not bundled in the plugin.
 
@@ -140,7 +147,7 @@ The main areas are `src/main/java/dev/agentbridge/` (UI, context and providers),
 
 | Problem | Next step |
 | --- | --- |
-| Failed to load plugin descriptor | Install `agent-bridge-0.10.0.zip`, not a source-code ZIP or the outer GitHub Actions download wrapper. |
+| Failed to load plugin descriptor | Install `agent-bridge-0.11.0.zip`, not a source-code ZIP or the outer GitHub Actions download wrapper. |
 | IDE says incompatible | Check the exact build under Help → About; the minimum is `243.23654.189` and the maximum declared branch is `263.*`. |
 | CLI not found or login differs from terminal | Set the resolved executable’s absolute path in gear → Settings; the IDE can inherit a different PATH. |
 | Model requires a newer CLI | Update that exact CLI using its supported installer/update command, save Settings to restart the session, then refresh models. Updating a separate desktop app may not update the executable configured in the plugin. |

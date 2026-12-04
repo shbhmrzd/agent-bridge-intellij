@@ -3,6 +3,7 @@
 import json
 import sys
 import time
+from pathlib import Path
 
 def emit(value):
     data = json.dumps(value) + '\n'
@@ -13,6 +14,23 @@ def emit(value):
         sys.stdout.buffer.flush()
 
 held = None
+prompt_count = 0
+def validate_exchange(text, resumed):
+    """Opt-in controller assertions, isolated in the test's temporary project."""
+    expectations = Path('fixture-expectation.json')
+    if not expectations.exists():
+        return {}
+    expected = json.loads(expectations.read_text())
+    assert text.split('\n\nUSER_REQUEST\n', 1)[1] == expected['request'], 'wrong question dispatched'
+    history = []
+    if '\nPREVIOUS_CONVERSATION_JSON\n' in text:
+        history = json.loads(text.split('\nPREVIOUS_CONVERSATION_JSON\n', 1)[1].split('\n\nCURRENT_EDITOR_CONTEXT_JSON\n', 1)[0])['turns']
+    assert [turn['user'] for turn in history] == expected['history'], 'incorrect retry history'
+    assert not resumed, 'retry reused a native session containing the superseded answer'
+    context = json.loads(text.split('CURRENT_EDITOR_CONTEXT_JSON\n', 1)[1].split('\n\nUSER_REQUEST\n', 1)[0])
+    if 'files' in expected:
+        assert context['files'] == expected['files'], 'retry reused old file contents'
+    return expected
 def validate_handoff(text):
     if not text.endswith('USER_REQUEST\nfixture-handoff-check'):
         return
@@ -26,14 +44,16 @@ if '--model' in sys.argv:
 if '-p' in sys.argv:
     text = sys.stdin.read()
     validate_handoff(text)
+    expected = validate_exchange(text, '--resume' in sys.argv)
+    answer = expected.get('answer', 'Claude fixture reply')
     emit({'type': 'system', 'session_id': 'fixture-session'})
-    emit({'type': 'stream_event', 'event': {'delta': {'type': 'text_delta', 'text': 'Claude fixture reply'}}})
-    if text.endswith('USER_REQUEST\nfixture-slow'):
+    emit({'type': 'stream_event', 'event': {'delta': {'type': 'text_delta', 'text': answer}}})
+    if expected.get('slow') or text.endswith('USER_REQUEST\nfixture-slow'):
         time.sleep(30)
-    if text.endswith('USER_REQUEST\nfixture-failure'):
+    if expected.get('fail') or text.endswith('USER_REQUEST\nfixture-failure'):
         emit({'type': 'result', 'is_error': True, 'result': 'fixture failure'})
         sys.exit(1)
-    emit({'type': 'result', 'is_error': False, 'session_id': 'fixture-session', 'result': 'Claude fixture reply'})
+    emit({'type': 'result', 'is_error': False, 'session_id': 'fixture-session', 'result': answer})
     sys.exit(0)
 
 for line in sys.stdin:
@@ -56,13 +76,21 @@ for line in sys.stdin:
         emit({'id': request['id'], 'result': {}})
     elif method == 'turn/start':
         validate_handoff(request['params']['input'][0]['text'])
+        expected = validate_exchange(request['params']['input'][0]['text'], prompt_count > 0)
+        prompt_count += 1
         emit({'id': request['id'], 'result': {'turn': {'id': 'turn-fixture'}}})
-        emit({'method': 'item/agentMessage/delta', 'params': {'delta': 'Codex fixture reply'}})
-        emit({'method': 'turn/completed', 'params': {'turn': {'id': 'turn-fixture', 'status': 'completed'}}})
+        emit({'method': 'item/agentMessage/delta', 'params': {'delta': expected.get('answer', 'Codex fixture reply')}})
+        if expected.get('slow'):
+            time.sleep(30)
+        emit({'method': 'turn/completed', 'params': {'turn': {'id': 'turn-fixture', 'status': 'failed' if expected.get('fail') else 'completed', 'error': {'message': 'fixture failure'}}}})
     elif method == 'session/prompt':
         validate_handoff(request['params']['prompt'][0]['text'])
-        emit({'method': 'session/update', 'params': {'sessionId': 'session-fixture', 'update': {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': 'Copilot fixture reply'}}}})
-        emit({'id': request['id'], 'result': {'stopReason': 'end_turn'}})
+        expected = validate_exchange(request['params']['prompt'][0]['text'], prompt_count > 0)
+        prompt_count += 1
+        emit({'method': 'session/update', 'params': {'sessionId': 'session-fixture', 'update': {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': expected.get('answer', 'Copilot fixture reply')}}}})
+        if expected.get('slow'):
+            time.sleep(30)
+        emit({'id': request['id'], 'error': {'code': -32000, 'message': 'fixture failure'}} if expected.get('fail') else {'id': request['id'], 'result': {'stopReason': 'end_turn'}})
     elif method == 'echo':
         emit({'id': request['id'], 'result': request['params']})
     elif method == 'hold':

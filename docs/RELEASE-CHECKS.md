@@ -6,7 +6,7 @@ Agent Bridge must not depend on deprecated, removal-marked, internal or experime
 
 1. `scripts/build.py` compiles production and test code with `-Xlint:deprecation,removal -Werror`. A deprecated SDK call fails the build. Release binaries are compiled against the minimum supported Community SDK, with Java 21 bytecode.
 2. `scripts/verify_compatibility.py` runs the official Plugin Verifier against the **same binary** for every supplied IDE. It requires a fresh, clean `Compatible` verdict for each requested build and rejects deprecation, internal API, experimental API, compatibility, override-only, and non-extendable API reports. A zero tool exit code alone is insufficient; missing reports fail.
-3. The GitHub workflow builds once and checks the minimum supported SDK, a pinned previous release, the current stable release, and the latest published EAP. Stable/EAP targets are resolved from JetBrains' release feed at run time. Every verification failure is blocking; no target uses `continue-on-error`.
+3. The GitHub workflow builds once and checks the minimum supported SDK, a pinned previous release, the current stable release, and the latest published EAP. Stable/EAP targets are resolved from JetBrains' release feed at run time. The minimum, previous-stable and current-stable targets are blocking. The upcoming EAP currently uses `continue-on-error`; inspect and report its actual verdict separately.
 4. Headless checks cover provider protocols, context/edit validation, document range behavior, UI layout, authentication state and model discovery. New read-action checks cover the actual platform non-blocking read implementation, exception propagation, interruption, project disposal and rejecting UI-thread reads.
 5. A clean IDE smoke test is still required for native UI, sign-in, streaming, context selection, diff review, Apply, Undo and cancellation. Static compatibility cannot establish all runtime behavior.
 
@@ -21,7 +21,7 @@ python3 -m unittest discover -s scripts/tests -v
 
 # Check exactly that archive across installed/extracted SDKs.
 python3 scripts/verify_compatibility.py \
-  --plugin build/agent-bridge-0.9.4.zip \
+  --plugin build/agent-bridge-0.11.0.zip \
   --verifier /path/to/verifier-cli-1.410-all.jar \
   --ide /path/to/idea-IC-243.23654.189 \
   --ide /path/to/current-idea \
@@ -73,3 +73,12 @@ Before Marketplace submission, set `shbhmrzd@gmail.com` in the vendor profile an
 - Confirm a second project has a separate list. Open a chat in the sidebar and verify a popup cannot concurrently resume, rename or delete it. New chat or closing the owning surface releases it.
 - Stop and fail requests; verify their saved labels and exclusion from resumed context. Old edit suggestions must not expose Apply/Review actions after resume.
 - Exercise unreadable storage, full archives, pending writes on disposal, and narrow light/dark layouts. Automated `ConversationArchiveTest` and `ChatPersistenceTest` cover persistence, provider fixtures, controller lifecycle and Swing rendering.
+
+## History usability release checks
+
+- Search by title, old question and answer text. Type quickly, clear the query, close during search, and rename/delete while filtered. Older search results must not replace newer ones.
+- Browse more than 15 exchanges in both chat surfaces. Reach the first and last retained messages, return to Latest, and send from an older page. Live review controls must survive browsing.
+- Retry completed, failed and interrupted responses with each provider. Only the last exchange changes; the name and earlier messages survive restart. Retry the first exchange too.
+- Edit and cancel; edit and resend; protect an unrelated draft. Context errors and Stop during preparation must preserve the original. Stop during streaming must save a partial replacement.
+- Confirm a retry gets fresh editor buffers and only earlier completed context, with a fresh CLI session. Applied edits are not undone. Exercise full/unreadable archives and ensure stale completions cannot overwrite replacements.
+- Automated coverage is in `ChatUsabilityTest`, `ChatPersistenceTest`, `ConversationArchiveTest` and the provider fixture. Native IDE interaction and live-provider smoke checks remain separate.

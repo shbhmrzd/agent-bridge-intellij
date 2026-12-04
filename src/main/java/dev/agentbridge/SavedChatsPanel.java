@@ -11,11 +11,18 @@ import java.util.List;
 final class SavedChatsPanel extends JPanel {
     final DefaultListModel<ConversationStore.Summary> entries = new DefaultListModel<>();
     final JList<ConversationStore.Summary> list = new JList<>(entries);
+    final JTextField search = new JTextField();
     final JButton rename = new JButton("Rename…"), delete = new JButton("Delete…");
     final JLabel status = new JLabel("Loading saved conversations…");
     SavedChatsPanel() {
         super(new BorderLayout(8, 8)); setPreferredSize(new Dimension(520, 340));
-        add(new JLabel("Saved on this device for this project. Select a conversation to resume."), BorderLayout.NORTH);
+        JPanel top = new JPanel(new BorderLayout(0, 6));
+        top.add(new JLabel("Saved on this device for this project."), BorderLayout.NORTH);
+        JPanel filter = new JPanel(new BorderLayout(6, 0));
+        JLabel searchLabel = new JLabel("Search:"); searchLabel.setLabelFor(search); filter.add(searchLabel, BorderLayout.WEST);
+        search.getAccessibleContext().setAccessibleName("Search conversation names and messages");
+        search.setToolTipText("Search names and message text in this project's saved chats");
+        filter.add(search, BorderLayout.CENTER); top.add(filter, BorderLayout.SOUTH); add(top, BorderLayout.NORTH);
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.getAccessibleContext().setAccessibleName("Saved conversations");
         DateTimeFormatter date = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault());
@@ -38,7 +45,9 @@ final class SavedChatsPanel extends JPanel {
         entries.clear(); values.forEach(entries::addElement);
         for (int i = 0; i < entries.size(); i++) if (entries.get(i).id().equals(selected)) list.setSelectedIndex(i);
         if (list.isSelectionEmpty() && !entries.isEmpty()) list.setSelectedIndex(0);
-        status.setText(values.isEmpty() ? "No saved conversations yet. Send a message to start one." : values.size() + " saved conversations");
+        boolean filtered = !search.getText().isBlank();
+        status.setText(values.isEmpty() ? filtered ? "No matching conversations. Try another search." : "No saved conversations yet. Send a message to start one."
+            : values.size() + (filtered ? " matching conversations" : " saved conversations"));
     }
     void enabled(boolean enabled) {
         list.setEnabled(enabled); var selected = list.getSelectedValue();

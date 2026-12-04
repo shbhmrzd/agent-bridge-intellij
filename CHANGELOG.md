@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 - 2026-12-04
+
+- Search saved chats by name, question or answer, with cancellable background search.
+- Browse all retained exchanges with Older, Newer and Latest controls; render at most 15 exchanges at a time.
+- Retry the latest exchange or edit its question and resend in the same saved chat. Earlier exchanges and the chat name stay intact.
+- Capture fresh file context and start a fresh provider session for retries, carrying only earlier completed exchanges.
+- Preserve the original exchange when context preparation fails or is stopped; protect drafts and provide an explicit Cancel edit action.
+- Ignore superseded save-status callbacks and reject stale replacements or late answers from an older attempt.
+
 ## 0.10.0 - 2026-11-23
 
 - Save conversations locally per project, with resume, rename and delete controls in both chat surfaces.
