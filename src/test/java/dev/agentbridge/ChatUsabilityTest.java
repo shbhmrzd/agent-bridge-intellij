@@ -144,6 +144,9 @@ public final class ChatUsabilityTest {
             results.setSize(520, 340); layout(results);
             BufferedImage image = new BufferedImage(520, 340, BufferedImage.TYPE_INT_RGB); var graphics = image.createGraphics();
             results.printAll(graphics); graphics.dispose(); ImageIO.write(image, "png", output.resolve("history-search.png").toFile());
+            results.searchFailed("Storage unavailable"); results.enabled(true);
+            check(results.entries.isEmpty() && !results.rename.isEnabled() && !results.delete.isEnabled()
+                && results.status.getText().equals("Storage unavailable"), "failed search clears stale matches before re-enabling list controls");
         } catch (Exception error) { throw new RuntimeException(error); }
     }
 }

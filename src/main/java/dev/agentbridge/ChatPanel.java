@@ -226,7 +226,7 @@ final class ChatPanel implements Disposable {
                 archive.search(content.search.getText(), () -> searchVersion.get() != version).whenComplete((entries, error) -> SwingUtilities.invokeLater(() -> {
                     if (closed || disposed || searchVersion.get() != version) return;
                     working = false;
-                    if (error == null) content.entries(entries, selected); else content.status.setText(archiveError(error));
+                    if (error == null) content.entries(entries, selected); else content.searchFailed(archiveError(error));
                     controls();
                 }));
             }

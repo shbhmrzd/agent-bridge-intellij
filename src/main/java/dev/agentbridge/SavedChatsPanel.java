@@ -53,4 +53,7 @@ final class SavedChatsPanel extends JPanel {
         list.setEnabled(enabled); var selected = list.getSelectedValue();
         rename.setEnabled(enabled && selected != null && selected.readable()); delete.setEnabled(enabled && selected != null);
     }
+    void searchFailed(String message) {
+        entries.clear(); status.setText(message);
+    }
 }
