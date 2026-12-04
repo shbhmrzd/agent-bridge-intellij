@@ -18,11 +18,11 @@ The plugin ZIP contains no maintainer credentials. Each installation uses that m
 
 ## 2. Install the plugin
 
-**Before the Marketplace listing is approved:** use an installable ZIP from [Releases](https://github.com/shbhmrzd/agent-bridge-intellij/releases) when available, a successful [Actions run](https://github.com/shbhmrzd/agent-bridge-intellij/actions/workflows/compatibility.yml), or a local build. Extract the Actions artifact wrapper to get the plugin ZIP; GitHub’s source-code ZIP is not an installable plugin. Then open Settings → Plugins → gear → Install Plugin from Disk. Select the ZIP itself and restart when prompted. The development artifact for this pack is `build/agent-bridge-0.10.0.zip`.
+**Before the Marketplace listing is approved:** use an installable ZIP from [Releases](https://github.com/shbhmrzd/agent-bridge-intellij/releases) when available, a successful [Actions run](https://github.com/shbhmrzd/agent-bridge-intellij/actions/workflows/compatibility.yml), or a local build. Extract the Actions artifact wrapper to get the plugin ZIP; GitHub’s source-code ZIP is not an installable plugin. Then open Settings → Plugins → gear → Install Plugin from Disk. Select the ZIP itself and restart when prompted. The development artifact for this pack is `build/agent-bridge-0.11.0.zip`.
 
 **After approval:** open Settings → Plugins → Marketplace, search for the final plugin name, verify the publisher, and install. This route is conditional: the draft pack does not imply that the listing is already live.
 
-**Upgrading from 0.8.x:** uninstall the old preview first, then install 0.10.0. The plugin ID changed; see [migration instructions](../docs/MIGRATION.md).
+**Upgrading from 0.8.x:** uninstall the old preview first, then install 0.11.0. The plugin ID changed; see [migration instructions](../docs/MIGRATION.md).
 
 ## 3. Select the CLI connection
 
@@ -136,3 +136,7 @@ If a file changed after you sent the request, the plugin refuses to apply the st
 When reporting a problem, include the plugin version, IDE build, OS, provider, CLI version, steps and a sanitized error message. Remove credentials, browser login URLs, device codes, private paths and proprietary source.
 
 Support: [GitHub Issues](https://github.com/shbhmrzd/agent-bridge-intellij/issues) or [shbhmrzd@gmail.com](mailto:shbhmrzd@gmail.com).
+
+## Find and revise a saved conversation
+
+Open **Saved chats** and search by chat name or text from a question or answer. Resume a result, then use **Older**, **Newer** and **Latest** to browse its retained history. At the latest page, **Retry latest** replaces the last exchange using fresh files and a fresh provider session. **Edit latest** loads its question; **Resend** replaces it and **Cancel edit** leaves it unchanged. Clear or send any unrelated draft first. Earlier exchanges and the chat name remain unchanged; replacing an answer does not undo edits already applied. See [saved conversations and retry behavior](../README.md#saved-conversations) for retention and context limits.

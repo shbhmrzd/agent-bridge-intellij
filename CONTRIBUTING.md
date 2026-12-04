@@ -17,6 +17,8 @@ The test suite uses fake provider CLIs and does not make paid model requests. Li
 
 Fork the repository, branch from `main`, and open a pull request with the problem, resulting behavior, and validation. Add screenshots for UI changes and update usage docs. Real provider tests are optional unless the change requires them; disclose the CLI/model versions and quota usage, and use synthetic code.
 
+For each new feature, update both `CHANGELOG.md` and the version's `<change-notes>` in `src/main/resources/META-INF/plugin.xml`. Describe what the feature does, where to find its controls, and significant behavior or limits. The packaged update notes should give users enough detail to try the feature without reading the pull request.
+
 ## Standards
 
 - Use supported IntelliJ APIs. Deprecated, removal-marked, internal and experimental APIs fail release checks.

@@ -35,20 +35,28 @@ final class ConversationStore {
         return directory.resolve(id + ".json");
     }
     List<Summary> list() throws IOException {
+        return search("", () -> false);
+    }
+    List<Summary> search(String query, java.util.function.BooleanSupplier cancelled) throws IOException {
+        String needle = query.strip().toLowerCase(Locale.ROOT);
         if (!Files.exists(directory)) return List.of();
         List<Summary> result = new ArrayList<>();
+        int count = 0;
         try (var paths = Files.newDirectoryStream(directory, "*.json")) {
             for (Path path : paths) {
+                if (cancelled.getAsBoolean()) throw new java.util.concurrent.CancellationException();
                 String id = path.getFileName().toString().replaceFirst("\\.json$", "");
                 try { file(id); } catch (IllegalArgumentException invalid) { continue; }
+                if (++count > MAX_CHATS) throw new IOException("Too many saved conversations in the storage folder.");
                 try {
                     Chat chat = read(id);
-                    result.add(new Summary(id, chat.title(), chat.updated(), true));
+                    if (needle.isEmpty() || chat.title().toLowerCase(Locale.ROOT).contains(needle)
+                        || chat.turns().stream().anyMatch(t -> t.user().toLowerCase(Locale.ROOT).contains(needle)
+                            || t.assistant().toLowerCase(Locale.ROOT).contains(needle)))
+                        result.add(new Summary(id, chat.title(), chat.updated(), true));
                 } catch (IOException | IllegalArgumentException invalid) {
-                    result.add(new Summary(id, "Unreadable saved conversation", 0, false));
+                    if (needle.isEmpty()) result.add(new Summary(id, "Unreadable saved conversation", 0, false));
                 }
-                // Bounded even if another program has populated this directory.
-                if (result.size() > MAX_CHATS) throw new IOException("Too many saved conversations in the storage folder.");
             }
         }
         result.sort(Comparator.comparingLong(Summary::updated).reversed().thenComparing(Summary::id));
@@ -136,6 +144,27 @@ final class ConversationStore {
             Turn removed = turns.removeFirst(); size -= removed.user().length() + removed.assistant().length(); truncated = true;
         }
         return new Chat(1, chat.id(), chat.title(), chat.updated(), turns, truncated);
+    }
+    static Chat withTurn(String id, Chat chat, Turn turn, String replacing) {
+        List<Turn> turns = new ArrayList<>(chat == null ? List.of() : chat.turns());
+        if (replacing != null) {
+            if (turns.isEmpty() || !turns.getLast().id().equals(replacing))
+                throw new IllegalArgumentException("The latest exchange has changed. Resume the conversation before retrying.");
+            turns.removeLast();
+        }
+        turns.add(turn);
+        return bounded(new Chat(1, id, chat == null ? automaticTitle(turn.user()) : chat.title(),
+            System.currentTimeMillis(), turns, chat != null && chat.truncated()));
+    }
+    static Chat withAnswer(Chat chat, String turnId, String answer, Status status) {
+        List<Turn> turns = new ArrayList<>(chat.turns());
+        for (int i = 0; i < turns.size(); i++) {
+            Turn turn = turns.get(i);
+            if (!turn.id().equals(turnId)) continue;
+            turns.set(i, new Turn(turn.id(), turn.provider(), turn.model(), turn.user(), savedAnswer(answer), status));
+            return bounded(new Chat(1, chat.id(), chat.title(), System.currentTimeMillis(), turns, chat.truncated()));
+        }
+        throw new IllegalArgumentException("The saved message is no longer available.");
     }
     private static void validate(Chat chat, String id) {
         if (chat == null || chat.version() != 1 || !id.equals(chat.id()) || chat.updated() < 0

@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>io.github.shbhmrzd.agentbridge</id>
   <name>Agent Bridge</name>
-  <version>0.10.0</version>
+  <version>0.11.0</version>
   <vendor email="shbhmrzd@gmail.com" url="https://github.com/shbhmrzd/agent-bridge-intellij">shbhmrzd</vendor>
   <description><![CDATA[
 <h2>AI coding chat using your existing accounts</h2>
@@ -14,7 +14,7 @@
 <li><b>Project context:</b> attach files and folders through IntelliJ’s project picker, or enable a bounded search for related project files.</li>
 <li><b>Compact model selection:</b> choose your provider and model in one menu. Codex loads its CLI catalog with explicit version and variant labels. Claude and Copilot offer documented versioned choices; CLI defaults, aliases and custom model IDs remain available. Account and CLI support determine which choices work.</li>
 <li><b>Reviewable changes:</b> inspect supported suggestions in IntelliJ’s diff view, apply the reviewed proposal, and use Undo. Multi-file proposals apply together.</li>
-<li><b>Saved conversations:</b> automatically save chats locally per project. Resume, rename or delete them from Saved chats, including after an IDE restart.</li>
+<li><b>Saved conversations:</b> automatically save chats locally per project. Search names and messages, resume, rename or delete chats after an IDE restart. Browse all retained exchanges and retry or edit the latest question.</li>
 <li><b>Conversation continuity:</b> continue with recent context or start fresh when switching provider or model.</li>
 <li><b>Keyboard first:</b> Enter sends; Shift+Enter inserts a new line.</li>
 <li><b>Account controls:</b> sign in, check login or change configuration from the settings gear.</li>
@@ -33,10 +33,18 @@
 <h3>Current scope</h3>
 <p>This preview targets IntelliJ IDEA 2024.3.2.2 through 2026.3.x (builds 243.23654.189 through 263.*). Its declared dependencies do not require Ultimate features. A working provider CLI and eligible account are required.</p>
 <p>Automatic context uses bounded text-based retrieval; it does not upload the entire project. Provider tools may read additional project files under their own policies. Code supplied as context is processed by the selected provider according to its configuration and terms.</p>
-<p>Suggestions currently edit existing attached text files. File creation, deletion, renaming, inline ghost-text completion and restoring IDE chat history after restart are not supported. The selected range focuses a question; review the diff to check the actual edit scope.</p>
+<p>Suggestions currently edit existing attached text files. File creation, deletion, renaming and inline ghost-text completion are not supported. The selected range focuses a question; review the diff to check the actual edit scope.</p>
 <p>Agent Bridge is an independent integration, not an official OpenAI, Anthropic, GitHub or JetBrains product.</p>
   ]]></description>
   <change-notes><![CDATA[
+    <h3>0.11.0 — Find, browse and revise your conversations</h3>
+    <ul>
+      <li><b>Search saved chats:</b> open Saved chats and search names, questions or answers, including messages on older pages. Search stays local to the current project.</li>
+      <li><b>Browse your history:</b> use the Older and Newer arrows to read all retained exchanges, up to 15 per page. Latest returns to the current exchange. Browsing makes no provider request.</li>
+      <li><b>Retry or revise:</b> Retry latest replaces the latest answer. Edit latest loads its question into the composer; Resend replaces that exchange and Cancel edit leaves it unchanged. Earlier exchanges and the chat name stay intact. Send or clear an unrelated draft first.</li>
+      <li><b>Fresh context for retries:</b> each attempt uses current file contents and the selected provider/model in a fresh session, with only earlier completed exchanges carried over. Failed or interrupted attempts can be retried after reopening a saved chat.</li>
+    </ul>
+    <p>Stopping before a request is dispatched, or a file-context error, preserves the original exchange. Once dispatched, the replacement is saved with its completion status. Retrying does not undo edits already applied. Existing history retention and provider-context limits still apply.</p>
     <p>0.10.0: automatically save conversations locally per project. Resume, rename and delete them from Saved chats, including after closing a popup or restarting the IDE. Resume uses fresh file context; interrupted responses and previous edit proposals are never replayed.</p>
     <p>0.9.8: use native Swing text smoothing for the question placeholder in side and selected-code chats, including HiDPI displays.</p>
     <p>0.9.7: prevent response text after Markdown lists from being clipped at the left edge in side and selected-code chats.</p>

@@ -42,7 +42,11 @@ The visible conversation remains in place. Up to 12 exchanges and 48,000 text ch
 
 Questions save immediately as interrupted; completion, failure, Stop and normal disposal settle their status and response. Completed turns alone rebuild `ConversationHistory` on resume. Resume starts a new provider session and captures fresh context for the next question. New chat/Start fresh release the old conversation without deleting it. Deletion is explicit; late completion cannot recreate a missing file. Queued saves drain on service disposal.
 
-Storage is capped at 100 chats per project and the latest 100 exchanges / 2,000,000 text characters per chat, with a truncation flag. The UI renders the latest 15 exchanges (30 cards), and provider handoff retains its smaller limits. Corrupt/unknown files are preserved and listed as unreadable. Save errors remain visible below the composer.
+Storage is capped at 100 chats per project and the latest 100 exchanges / 2,000,000 text characters per chat, with a truncation flag. The UI initially renders the latest 15 exchanges (30 cards), with Older/Newer/Latest navigation over all retained exchanges. Only one page is rendered; a bounded cache preserves the live latest-page review controls while browsing. Provider handoff retains its smaller limits. Corrupt/unknown files are preserved and listed as unreadable. Save errors remain visible below the composer.
+
+Search reads title and message text on the archive worker. A debounced query generation cancels superseded scans and rejects stale results on the UI thread; no persistent search index or provider request is created.
+
+Retry and edit-and-resend replace only the latest exchange. Context preparation happens before replacement; cancellation or preparation failure leaves the original intact. Dispatch closes the old provider session, rebuilds bounded context from earlier completed exchanges, and gives the replacement a new turn ID. The archive verifies the expected latest ID before writing, so a stale replacement or old completion cannot overwrite a newer attempt. UI and persistence use the same bounded transcript transformations. Save-status generations prevent an earlier save callback from reporting success over a newer failure.
 
 ## Authentication and models
 

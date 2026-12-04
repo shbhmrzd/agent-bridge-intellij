@@ -26,6 +26,9 @@ final class ConversationArchive implements AutoCloseable {
             throw new IOException("This conversation is open in another chat. Use New chat there or close that chat first.");
     }
     CompletableFuture<List<ConversationStore.Summary>> list() { return submit(store::list); }
+    CompletableFuture<List<ConversationStore.Summary>> search(String query, java.util.function.BooleanSupplier cancelled) {
+        return submit(() -> store.search(query, cancelled));
+    }
     CompletableFuture<ConversationStore.Chat> resume(String id, Object owner) {
         return submit(() -> {
             available(id, owner); var chat = store.read(id);
@@ -33,14 +36,13 @@ final class ConversationArchive implements AutoCloseable {
         });
     }
     CompletableFuture<ConversationStore.Chat> begin(String id, Object owner, ConversationStore.Turn turn) {
+        return begin(id, owner, turn, null);
+    }
+    CompletableFuture<ConversationStore.Chat> begin(String id, Object owner, ConversationStore.Turn turn, String replacing) {
         return submit(() -> {
             available(id, owner);
             var chat = store.exists(id) ? store.read(id) : null;
-            List<ConversationStore.Turn> turns = new ArrayList<>(chat == null ? List.of() : chat.turns());
-            turns.add(turn);
-            var next = ConversationStore.bounded(new ConversationStore.Chat(1, id,
-                chat == null ? ConversationStore.automaticTitle(turn.user()) : chat.title(), System.currentTimeMillis(), turns,
-                chat != null && chat.truncated()));
+            var next = ConversationStore.withTurn(id, chat, turn, replacing);
             if (chat == null) store.create(next); else store.update(next);
             owners.put(id, owner); return next;
         });
@@ -48,15 +50,7 @@ final class ConversationArchive implements AutoCloseable {
     CompletableFuture<ConversationStore.Chat> finish(String id, Object owner, String turnId, String answer, ConversationStore.Status status) {
         return submit(() -> {
             available(id, owner); var chat = store.read(id);
-            List<ConversationStore.Turn> turns = new ArrayList<>(chat.turns()); boolean found = false;
-            for (int i = 0; i < turns.size(); i++) {
-                var turn = turns.get(i);
-                if (!turn.id().equals(turnId)) continue;
-                turns.set(i, new ConversationStore.Turn(turn.id(), turn.provider(), turn.model(), turn.user(),
-                    ConversationStore.savedAnswer(answer), status)); found = true; break;
-            }
-            if (!found) throw new IOException("The saved message is no longer available.");
-            var next = ConversationStore.bounded(new ConversationStore.Chat(1, id, chat.title(), System.currentTimeMillis(), turns, chat.truncated()));
+            var next = ConversationStore.withAnswer(chat, turnId, answer, status);
             store.update(next); return next;
         });
     }

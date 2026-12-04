@@ -63,6 +63,9 @@ final class ChatPanel implements Disposable {
     private final Object savedOwner = new Object();
     private String conversationId = UUID.randomUUID().toString();
     private String activeTurnId;
+    private ConversationStore.Chat currentChat;
+    private String editingTurnId;
+    private long saveVersion;
     private boolean archiveBusy;
     private AgentSession.Provider activeProvider;
     private boolean updatingProvider;
@@ -105,6 +108,9 @@ final class ChatPanel implements Disposable {
         view.signIn.addActionListener(e -> signIn());
         view.checkLogin.addActionListener(e -> checkLogin());
         view.send.addActionListener(e -> send());
+        view.retry.addActionListener(e -> retryLatest());
+        view.edit.addActionListener(e -> editLatest());
+        view.cancelEdit.addActionListener(e -> { cancelEdit(true); setStatus("Edit cancelled · Conversation unchanged"); });
         view.stop.addActionListener(e -> {
             flush();
             saveActive(ConversationStore.Status.INTERRUPTED);
@@ -143,7 +149,7 @@ final class ChatPanel implements Disposable {
     private void newChat() {
         if (busy || loading || archiveBusy || disposed) return;
         reset(); history.clear(); archive.release(savedOwner); conversationId = UUID.randomUUID().toString();
-        view.welcome(); savedState("Chats save on this device · Resume from Saved chats");
+        currentChat = null; cancelEdit(false); view.welcome(); updateButtons(); savedState("Chats save on this device · Resume from Saved chats");
         view.composer.requestFocusInWindow();
     }
     private void savedState(String message) {
@@ -154,9 +160,10 @@ final class ChatPanel implements Disposable {
         return Optional.ofNullable(error.getMessage()).orElse("Saved conversations are unavailable.");
     }
     private void saving(String id, CompletableFuture<ConversationStore.Chat> result) {
+        long version = ++saveVersion;
         savedState("Saving conversation…");
         result.whenComplete((chat, error) -> SwingUtilities.invokeLater(() -> {
-            if (disposed || !id.equals(conversationId)) return;
+            if (disposed || !id.equals(conversationId) || version != saveVersion) return;
             if (error != null) savedState("Not saved: " + archiveError(error));
             else savedState("Saved · " + chat.title() + (chat.truncated() ? " · Older exchanges omitted" : ""));
         }));
@@ -164,10 +171,12 @@ final class ChatPanel implements Disposable {
     private void saveActive(ConversationStore.Status status) {
         if (activeTurnId == null || activeCard == null) return;
         String turnId = activeTurnId; activeTurnId = null;
+        currentChat = ConversationStore.withAnswer(currentChat, turnId, activeCard.source.toString(), status);
+        view.track(currentChat);
         saving(conversationId, archive.finish(conversationId, savedOwner, turnId, activeCard.source.toString(), status));
     }
     private void resume(ConversationStore.Chat chat) {
-        reset(); conversationId = chat.id(); history.restore(chat); view.restore(chat);
+        reset(); conversationId = chat.id(); currentChat = chat; cancelEdit(false); history.restore(chat); view.restore(chat);
         // Resume in a fresh native session with the last provider/model, never stale CLI state.
         var last = chat.turns().getLast();
         updatingProvider = true;
@@ -179,43 +188,56 @@ final class ChatPanel implements Disposable {
         // Attachments and selections belong to this surface; never resurrect old file buffers.
         pinned.clear(); folders.clear(); view.composer.setText(""); refreshContext();
         savedState("Saved · " + chat.title() + (chat.truncated() ? " · Older exchanges omitted" : ""));
-        setStatus("Resumed · Recent completed exchanges + fresh files on your next message"
-            + (chat.turns().size() > 15 ? " · Showing latest 15 exchanges" : ""));
+        updateButtons(); setStatus("Resumed · Recent completed exchanges + fresh files on your next message");
         view.composer.requestFocusInWindow();
     }
     private void savedChats() {
         if (busy || loading || archiveBusy || disposed) return;
         class SavedDialog extends DialogWrapper {
             private final SavedChatsPanel content = new SavedChatsPanel();
+            private final java.util.concurrent.atomic.AtomicLong searchVersion = new java.util.concurrent.atomic.AtomicLong();
+            private final javax.swing.Timer searchDelay = new javax.swing.Timer(250, e -> load(conversationId));
             private boolean working, closed;
             SavedDialog() {
                 super(project); setTitle("Saved conversations · " + project.getName()); setOKButtonText("Resume"); setCancelButtonText("Close"); init();
                 content.list.addListSelectionListener(e -> controls());
                 content.rename.addActionListener(e -> rename()); content.delete.addActionListener(e -> delete());
+                searchDelay.setRepeats(false);
+                content.search.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                    private void changed() {
+                        searchVersion.incrementAndGet(); working = true; controls();
+                        content.status.setText("Searching saved conversations…"); searchDelay.restart();
+                    }
+                    public void insertUpdate(javax.swing.event.DocumentEvent e) { changed(); }
+                    public void removeUpdate(javax.swing.event.DocumentEvent e) { changed(); }
+                    public void changedUpdate(javax.swing.event.DocumentEvent e) { changed(); }
+                });
                 load(conversationId);
             }
             @Override protected JComponent createCenterPanel() { return content; }
+            @Override public JComponent getPreferredFocusedComponent() { return content.search; }
             private void controls() {
                 var selected = content.list.getSelectedValue(); content.enabled(!working);
                 getOKAction().setEnabled(!working && selected != null && selected.readable());
             }
             private void load(String selected) {
-                working = true; controls();
-                archive.list().whenComplete((entries, error) -> SwingUtilities.invokeLater(() -> {
-                    if (closed || disposed) return;
+                long version = searchVersion.incrementAndGet();
+                working = true; content.search.setEnabled(true); controls();
+                archive.search(content.search.getText(), () -> searchVersion.get() != version).whenComplete((entries, error) -> SwingUtilities.invokeLater(() -> {
+                    if (closed || disposed || searchVersion.get() != version) return;
                     working = false;
-                    if (error == null) content.entries(entries, selected); else content.status.setText(archiveError(error));
+                    if (error == null) content.entries(entries, selected); else content.searchFailed(archiveError(error));
                     controls();
                 }));
             }
             private void change(CompletableFuture<Void> operation, String selected, Runnable success) {
-                working = true; controls();
+                working = true; content.search.setEnabled(false); controls();
                 operation.whenComplete((ignored, error) -> SwingUtilities.invokeLater(() -> {
                     if (disposed) return;
                     if (error == null) success.run();
                     if (closed) return;
                     if (error == null) load(selected);
-                    else { working = false; content.status.setText(archiveError(error)); controls(); }
+                    else { working = false; content.search.setEnabled(true); content.status.setText(archiveError(error)); controls(); }
                 }));
             }
             private void rename() {
@@ -225,7 +247,11 @@ final class ChatPanel implements Disposable {
                 try {
                     String title = ConversationStore.title(name);
                     change(archive.rename(selected.id(), savedOwner, title), selected.id(), () -> {
-                        if (selected.id().equals(conversationId)) savedState("Saved · " + title);
+                        if (selected.id().equals(conversationId)) {
+                            if (currentChat != null) currentChat = new ConversationStore.Chat(1, currentChat.id(), title,
+                                currentChat.updated(), currentChat.turns(), currentChat.truncated());
+                            savedState("Saved · " + title);
+                        }
                     });
                 } catch (IllegalArgumentException invalid) { content.status.setText(invalid.getMessage()); }
             }
@@ -244,14 +270,14 @@ final class ChatPanel implements Disposable {
                 if (!view.composer.getText().isBlank() && Messages.showYesNoDialog(project,
                     "Resume this saved conversation and discard the current unsent draft?", "Resume saved conversation",
                     Messages.getQuestionIcon()) != Messages.YES) return;
-                working = true; archiveBusy = true; controls(); updateButtons();
+                working = true; archiveBusy = true; content.search.setEnabled(false); controls(); updateButtons();
                 getCancelAction().setEnabled(false);
                 archive.resume(selected.id(), savedOwner).whenComplete((chat, error) -> SwingUtilities.invokeLater(() -> {
                     archiveBusy = false;
                     if (disposed) { archive.release(savedOwner); return; }
                     updateButtons();
                     if (error != null) {
-                        if (!closed) { working = false; content.status.setText(archiveError(error)); controls(); getCancelAction().setEnabled(true); }
+                        if (!closed) { working = false; content.search.setEnabled(true); content.status.setText(archiveError(error)); controls(); getCancelAction().setEnabled(true); }
                         return;
                     }
                     // Closing while loading must not unexpectedly replace the visible conversation.
@@ -260,7 +286,7 @@ final class ChatPanel implements Disposable {
                 }));
             }
             @Override public void doCancelAction() { if (!archiveBusy) super.doCancelAction(); }
-            @Override protected void dispose() { closed = true; super.dispose(); }
+            @Override protected void dispose() { closed = true; searchVersion.incrementAndGet(); searchDelay.stop(); super.dispose(); }
         }
         new SavedDialog().show();
     }
@@ -279,11 +305,12 @@ final class ChatPanel implements Disposable {
     private void switched(ConversationHistory.Choice choice) {
         history.apply(choice);
         if (choice == ConversationHistory.Choice.FRESH) {
-            archive.release(savedOwner); conversationId = UUID.randomUUID().toString(); view.welcome();
+            archive.release(savedOwner); conversationId = UUID.randomUUID().toString(); currentChat = null; cancelEdit(false); view.welcome();
             savedState("Chats save on this device · Resume from Saved chats");
         }
         setStatus(choice == ConversationHistory.Choice.FRESH ? "Ready · New conversation"
             : "Conversation kept · Recent completed exchanges included with your next question");
+        updateButtons();
         SwingUtilities.invokeLater(() -> { if (!disposed) view.composer.requestFocusInWindow(); });
     }
     private void selectProvider() {
@@ -659,10 +686,37 @@ final class ChatPanel implements Disposable {
         result.put(relative(file), new Snapshot(file, new WeakReference<>(document), document.getModificationStamp(), document.getText()));
     }
     private void send() {
-        if (busy || loading || archiveBusy || disposed || logins.containsKey(chosen()) || view.composer.getText().isBlank()) return;
+        prepareSend(view.composer.getText().trim(), editingTurnId);
+    }
+    private boolean canRevise() {
+        return !busy && !loading && !archiveBusy && !disposed && !logins.containsKey(chosen())
+            && currentChat != null && !currentChat.turns().isEmpty() && view.atLatest() && editingTurnId == null;
+    }
+    private void retryLatest() {
+        if (!canRevise()) return;
+        if (!view.composer.getText().isBlank()) { setStatus("Send or clear your draft before retrying the latest exchange."); return; }
+        var last = currentChat.turns().getLast(); prepareSend(last.user(), last.id());
+    }
+    private void editLatest() {
+        if (!canRevise()) return;
+        if (!view.composer.getText().isBlank()) { setStatus("Send or clear your draft before editing the latest question."); return; }
+        var last = currentChat.turns().getLast(); editingTurnId = last.id();
+        view.composer.setText(last.user()); view.editing(true); updateButtons();
+        setStatus("Resend replaces the latest question and answer · Earlier exchanges stay unchanged");
+        view.composer.requestFocusInWindow();
+    }
+    private void cancelEdit(boolean clearDraft) {
+        editingTurnId = null; view.editing(false);
+        if (clearDraft) view.composer.setText("");
+        updateButtons();
+    }
+    private void prepareSend(String text, String replacing) {
+        if (busy || loading || archiveBusy || disposed || logins.containsKey(chosen()) || text.isBlank()) return;
         if (project.getBasePath() == null) { setStatus("Open a project folder first."); return; }
-        String text = view.composer.getText().trim();
         if (text.length() > 16000) { setStatus("Message exceeds 16,000 characters."); return; }
+        if (replacing != null && (currentChat == null || !currentChat.turns().getLast().id().equals(replacing))) {
+            setStatus("The latest exchange has changed. Cancel this edit and try again."); return;
+        }
         refreshContext();
         // Capture UI choices on EDT. Document/VFS reads run on the context worker.
         var editor = selectedEditor.get();
@@ -679,7 +733,7 @@ final class ChatPanel implements Disposable {
                     if (root != null) scopes.add(root);
                 }
                 if (scopes.isEmpty()) {
-                    ui(generation, () -> { loading = false; dispatch(text, prepared, "Chosen files"); }); return;
+                    ui(generation, () -> { loading = false; dispatch(text, prepared, "Chosen files", replacing); }); return;
                 }
                 ProjectContextResolver.Result result = ProjectContextResolver.resolve(project, scopes, text, prepared.packet());
                 Map<String, Snapshot> snapshots = new LinkedHashMap<>(prepared.snapshots());
@@ -690,13 +744,20 @@ final class ChatPanel implements Disposable {
                 }
                 ContextPacket packet = new ContextPacket(files, prepared.packet().activePath(), prepared.packet().selectedText(), result.inventory());
                 Prepared expanded = new Prepared(packet, Map.copyOf(snapshots));
-                ui(generation, () -> { loading = false; dispatch(text, expanded, (wholeProject ? "Related project files" : "Chosen folders") + (result.limited() ? " · partial discovery" : "")); });
+                ui(generation, () -> { loading = false; dispatch(text, expanded, (wholeProject ? "Related project files" : "Chosen folders") + (result.limited() ? " · partial discovery" : ""), replacing); });
             } catch (Exception error) {
                 ui(generation, () -> { loading = false; updateButtons(); setStatus("Could not prepare context: " + error.getMessage()); });
             }
         });
     }
-    private void dispatch(String text, Prepared prepared, String scopeLabel) {
+    private void dispatch(String text, Prepared prepared, String scopeLabel, String replacing) {
+        if (replacing != null) {
+            // Replace only after fresh context is ready. Stop/context errors leave the old exchange intact.
+            reset();
+            var prefix = new ConversationStore.Chat(1, currentChat.id(), currentChat.title(), currentChat.updated(),
+                currentChat.turns().subList(0, currentChat.turns().size() - 1), currentChat.truncated());
+            history.restore(prefix); view.restore(prefix);
+        } else view.showLatest();
         String contextLabel = prepared.packet().files().size() + " files attached";
         ConversationHistory.Snapshot handoff = history.forSession(session == null);
         String prompt = prepared.packet().prompt(text, false, handoff);
@@ -706,8 +767,10 @@ final class ChatPanel implements Disposable {
         question.context(prepared.packet().files().stream().map(ContextPacket.File::path).toList(), scopeLabel);
         view.composer.setText(""); activeCard = view.message(chosen().name(), "");
         activeTurnId = UUID.randomUUID().toString();
-        saving(conversationId, archive.begin(conversationId, savedOwner,
-            new ConversationStore.Turn(activeTurnId, turnProvider, turnModel, text, "", ConversationStore.Status.INTERRUPTED)));
+        var turn = new ConversationStore.Turn(activeTurnId, turnProvider, turnModel, text, "", ConversationStore.Status.INTERRUPTED);
+        currentChat = ConversationStore.withTurn(conversationId, currentChat, turn, replacing);
+        view.track(currentChat); cancelEdit(false);
+        saving(conversationId, archive.begin(conversationId, savedOwner, turn, replacing));
         ChatSurface.Card card = activeCard;
         long generation = epoch;
         if (session == null) session = new AgentSession(chosen(), executable, Path.of(project.getBasePath()), model, false, listener(generation));
@@ -746,7 +809,7 @@ final class ChatPanel implements Disposable {
             String text = card.source.toString(); int block = text.indexOf("```agent-bridge-edit");
             if (block >= 0) card.setText(text.substring(0, block) + "\n\nThe suggested changes could not be prepared for review.");
             else card.render();
-            view.message("Edit review", invalid.getMessage() + "\n\nAsk the agent to regenerate the suggestion against the attached files.").render();
+            card.notice(invalid.getMessage() + "\n\nAsk the agent to regenerate the suggestion against the attached files.");
         }
     }
     private void review(List<EditProposal.Change> changes, Map<String, Snapshot> snapshots, JButton button) {
@@ -823,7 +886,9 @@ final class ChatPanel implements Disposable {
         String s = pendingStatus.getAndSet(null); if (s != null) setStatus(s);
     }
     private void updateButtons() {
-        boolean canSend = !busy && !loading && !archiveBusy && !logins.containsKey(chosen());
+        boolean canSend = !disposed && !busy && !loading && !archiveBusy && !logins.containsKey(chosen());
+        view.chatControls(!disposed && !busy && !loading && !archiveBusy && editingTurnId == null, canSend && editingTurnId == null);
+        view.cancelEdit.setEnabled(!busy && !loading && !archiveBusy);
         view.fresh.setEnabled(!busy && !loading && !archiveBusy); view.saved.setEnabled(!busy && !loading && !archiveBusy);
         view.send.setEnabled(canSend); view.send.setVisible(!busy && !loading); view.stop.setEnabled(busy || loading); view.stop.setVisible(busy || loading); view.provider.setEnabled(!busy && !loading);
         view.projectContext.setEnabled(!busy && !loading); view.model.setEnabled(!busy && !loading); view.composer.setEnabled(!loading);
@@ -853,7 +918,7 @@ final class ChatPanel implements Disposable {
         flush();
         disposed = true; modelsGeneration++;
         if (modelsTask != null) modelsTask.cancel(true);
-        reset(); history.clear(); pinned.clear(); folders.clear();
+        reset(); history.clear(); currentChat = null; pinned.clear(); folders.clear();
         archive.release(savedOwner);
         if (conversations != null) conversations.untrack(this);
         if (selection != null) selection.dispose();
