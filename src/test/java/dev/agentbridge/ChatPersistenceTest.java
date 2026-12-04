@@ -282,6 +282,7 @@ public final class ChatPersistenceTest {
     /** Only canonical-root lookup is expected; every other file-system operation must fail the test. */
     private static final class TestLocalFiles extends LocalFileSystem {
         public String getProtocol() { return "file"; }
+        @Deprecated public int getRank() { return 0; }
         public VirtualFile findFileByPath(String path) { return null; }
         public VirtualFile findFileByPathIfCached(String path) { throw new UnsupportedOperationException(); }
         public VirtualFile refreshAndFindFileByPath(String path) { throw new UnsupportedOperationException(); }

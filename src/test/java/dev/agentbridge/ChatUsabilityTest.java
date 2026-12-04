@@ -121,10 +121,11 @@ public final class ChatUsabilityTest {
                 UIManager.put("Label.foreground", new Color(dark ? 0xe1e4eb : 0x252a34));
                 for (boolean inline : new boolean[]{false, true}) {
                     var view = new ChatSurface(); if (inline) view.inlineMode(); view.restore(chat);
-                    view.setSize(340, 650); for (int i = 0; i < 5; i++) layout(view);
+                    int width = inline ? 340 : 280;
+                    view.setSize(width, 650); for (int i = 0; i < 5; i++) layout(view);
                     check(view.page.getWidth() >= view.page.getPreferredSize().width && view.composer.getHeight() >= 50
                         && view.retry.getWidth() >= view.retry.getPreferredSize().width, "narrow history/retry controls fit: " + dark + "/" + inline);
-                    BufferedImage image = new BufferedImage(340, 650, BufferedImage.TYPE_INT_RGB);
+                    BufferedImage image = new BufferedImage(width, 650, BufferedImage.TYPE_INT_RGB);
                     Graphics2D graphics = image.createGraphics(); view.printAll(graphics); graphics.dispose();
                     ImageIO.write(image, "png", output.resolve("history-browse-" + dark + "-" + inline + ".png").toFile());
                     view.editing(true); view.composer.setText("Revise this question before resending.");

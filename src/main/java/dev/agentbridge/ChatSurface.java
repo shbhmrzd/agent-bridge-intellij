@@ -27,7 +27,7 @@ final class ChatSurface extends JPanel {
     final Transcript transcript = new Transcript();
     final JScrollPane scroll = new JScrollPane(transcript);
     static final int PAGE_SIZE = 15;
-    final JButton older = quiet("← Older"), newer = quiet("Newer →"), latest = quiet("Latest");
+    final JButton older = quiet("←"), newer = quiet("→"), latest = quiet("Latest");
     final JLabel page = new JLabel();
     final JPanel paging = new JPanel(new BorderLayout(4, 0));
     final JButton retry = quiet("Retry latest"), edit = quiet("Edit latest"), cancelEdit = quiet("Cancel edit");
@@ -79,7 +79,8 @@ final class ChatSurface extends JPanel {
         older.addActionListener(e -> showPage(Math.max(0, pageStart - PAGE_SIZE)));
         newer.addActionListener(e -> showPage(Math.min(lastPage(), pageEnd())));
         latest.addActionListener(e -> showLatest());
-        older.setToolTipText("Show up to 15 earlier exchanges"); newer.setToolTipText("Show up to 15 newer exchanges");
+        older.setToolTipText("Older · Show up to 15 earlier exchanges"); newer.setToolTipText("Newer · Show up to 15 newer exchanges");
+        older.getAccessibleContext().setAccessibleName("Older exchanges"); newer.getAccessibleContext().setAccessibleName("Newer exchanges");
         latest.setToolTipText("Return to the latest exchange");
 
         JPanel bottom = new JPanel(); bottom.setLayout(new BoxLayout(bottom, BoxLayout.Y_AXIS));
