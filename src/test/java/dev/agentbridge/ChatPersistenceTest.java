@@ -287,6 +287,8 @@ public final class ChatPersistenceTest {
         public VirtualFile refreshAndFindFileByPath(String path) { throw new UnsupportedOperationException(); }
         protected String extractRootPath(String path) { throw new UnsupportedOperationException(); }
         public void refresh(boolean asynchronous) { throw new UnsupportedOperationException(); }
+        // The minimum SDK still requires this legacy abstract method; no test calls it.
+        @Deprecated public void refreshIoFiles(Iterable<? extends java.io.File> files, boolean async, boolean recursive, Runnable callback) { throw new UnsupportedOperationException(); }
         public void refreshNioFiles(Iterable<? extends Path> files, boolean async, boolean recursive, Runnable callback) { throw new UnsupportedOperationException(); }
         public void refreshFiles(Iterable<? extends VirtualFile> files, boolean async, boolean recursive, Runnable callback) { throw new UnsupportedOperationException(); }
         public Set<WatchRequest> replaceWatchedRoots(Collection<WatchRequest> old, Collection<String> recursive, Collection<String> flat) { throw new UnsupportedOperationException(); }
