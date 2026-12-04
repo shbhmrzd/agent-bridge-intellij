@@ -37,7 +37,14 @@
 <p>Agent Bridge is an independent integration, not an official OpenAI, Anthropic, GitHub or JetBrains product.</p>
   ]]></description>
   <change-notes><![CDATA[
-    <p>0.11.0: search saved conversation names and messages, browse all retained history in pages, and retry or edit-and-resend the latest question. Retries use fresh files and a fresh provider session while preserving earlier exchanges.</p>
+    <h3>0.11.0 — Find, browse and revise your conversations</h3>
+    <ul>
+      <li><b>Search saved chats:</b> open Saved chats and search names, questions or answers, including messages on older pages. Search stays local to the current project.</li>
+      <li><b>Browse your history:</b> use the Older and Newer arrows to read all retained exchanges, up to 15 per page. Latest returns to the current exchange. Browsing makes no provider request.</li>
+      <li><b>Retry or revise:</b> Retry latest replaces the latest answer. Edit latest loads its question into the composer; Resend replaces that exchange and Cancel edit leaves it unchanged. Earlier exchanges and the chat name stay intact. Send or clear an unrelated draft first.</li>
+      <li><b>Fresh context for retries:</b> each attempt uses current file contents and the selected provider/model in a fresh session, with only earlier completed exchanges carried over. Failed or interrupted attempts can be retried after reopening a saved chat.</li>
+    </ul>
+    <p>Stopping before a request is dispatched, or a file-context error, preserves the original exchange. Once dispatched, the replacement is saved with its completion status. Retrying does not undo edits already applied. Existing history retention and provider-context limits still apply.</p>
     <p>0.10.0: automatically save conversations locally per project. Resume, rename and delete them from Saved chats, including after closing a popup or restarting the IDE. Resume uses fresh file context; interrupted responses and previous edit proposals are never replayed.</p>
     <p>0.9.8: use native Swing text smoothing for the question placeholder in side and selected-code chats, including HiDPI displays.</p>
     <p>0.9.7: prevent response text after Markdown lists from being clipped at the left edge in side and selected-code chats.</p>

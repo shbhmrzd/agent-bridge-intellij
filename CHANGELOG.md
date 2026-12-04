@@ -5,6 +5,7 @@
 - Search saved chats by name, question or answer, with cancellable background search.
 - Browse all retained exchanges with Older, Newer and Latest controls; render at most 15 exchanges at a time.
 - Retry the latest exchange or edit its question and resend in the same saved chat. Earlier exchanges and the chat name stay intact.
+- Retry replaces the previous answer; Resend replaces the latest question and answer. Neither action undoes edits already applied. Send or clear an unrelated draft first.
 - Capture fresh file context and start a fresh provider session for retries, carrying only earlier completed exchanges.
 - Preserve the original exchange when context preparation fails or is stopped; protect drafts and provide an explicit Cancel edit action.
 - Ignore superseded save-status callbacks and reject stale replacements or late answers from an older attempt.
